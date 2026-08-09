@@ -3,7 +3,11 @@ use std::path::PathBuf;
 use clap::{Args, Parser, Subcommand};
 
 #[derive(Parser, Debug)]
-#[command(name = "repx", version, about = "CSV batch string replacement tool")]
+#[command(
+    name = "repx",
+    version,
+    about = "Batch string replacement tool for common text files"
+)]
 pub struct Cli {
     #[arg(value_name = "target-folder")]
     pub target_dir: Option<PathBuf>,

@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 
 use clap::{CommandFactory, Parser};
 use indicatif::{ProgressBar, ProgressStyle};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use time::OffsetDateTime;
@@ -760,7 +761,7 @@ pub struct ReplaceRule {
 #[derive(Debug, Default, Clone)]
 struct RunTimings {
     load_rules: Duration,
-    collect_csv_files: Duration,
+    collect_files: Duration,
     initial_backup: Option<Duration>,
     replace_files: Duration,
     total: Duration,
@@ -776,7 +777,7 @@ struct RunReport {
 
 #[derive(Debug, Default)]
 struct Stats {
-    scanned_csvs: usize,
+    scanned_files: usize,
     processed_files: usize,
     modified_files: usize,
     total_replacements: usize,
@@ -1006,8 +1007,7 @@ pub fn run() -> ExitCode {
         log_locale_selection(&locale_report);
     }
 
-    let run_result =
-        panic::catch_unwind(AssertUnwindSafe(|| run_app(cli, current_dir.clone())));
+    let run_result = panic::catch_unwind(AssertUnwindSafe(|| run_app(cli, current_dir.clone())));
 
     match run_result {
         Ok(Ok(())) => ExitCode::SUCCESS,
@@ -1124,7 +1124,9 @@ fn run_app(cli: crate::cli::Cli, current_dir: PathBuf) -> crate::error::Result<(
             Some(crate::cli::ConfigCommand::Path { target_folder }) => {
                 crate::config::write_target_config(&target_folder)
             }
-            Some(crate::cli::ConfigCommand::Lang { lang }) => crate::config::write_target_lang(&lang),
+            Some(crate::cli::ConfigCommand::Lang { lang }) => {
+                crate::config::write_target_lang(&lang)
+            }
         },
         None if bench => run_benchmark(
             crate::cli::Cli {
@@ -1263,6 +1265,13 @@ fn execute_run(
             return Err(error);
         }
     };
+    let replacement_engine = match crate::rules::ReplacementEngine::new(&rules) {
+        Ok(engine) => Arc::new(engine),
+        Err(error) => {
+            logger.error(format!("{}: {error:#}", messages.errors.read_replace));
+            return Err(error);
+        }
+    };
     if let Some(timings) = timings.as_mut() {
         timings.load_rules = load_rules_start.elapsed();
     }
@@ -1275,30 +1284,30 @@ fn execute_run(
         logger.log(messages.runtime.start_scanning.clone());
     }
     let collect_start = Instant::now();
-    let csv_files = match crate::scanner::collect_csv_files(&target_dir, &mut logger) {
+    let files = match crate::scanner::collect_files(&target_dir, &mut logger) {
         Ok(files) => files,
         Err(error) => {
-            logger.error(format!("{}: {error:#}", messages.errors.scan_csv));
+            logger.error(format!("{}: {error:#}", messages.errors.scan_files));
             return Err(error);
         }
     };
     if let Some(timings) = timings.as_mut() {
-        timings.collect_csv_files = collect_start.elapsed();
+        timings.collect_files = collect_start.elapsed();
     }
 
     if debug && !benchmark_mode {
         logger.log(format_message(
-            &messages.runtime.scanned_csv_count,
-            &[csv_files.len().to_string()],
+            &messages.runtime.scanned_file_count,
+            &[files.len().to_string()],
         ));
     }
 
     let mut stats = Stats {
-        scanned_csvs: csv_files.len(),
+        scanned_files: files.len(),
         ..Stats::default()
     };
 
-    let should_create_initial_backup = !dry_run && !rules.is_empty() && !csv_files.is_empty();
+    let should_create_initial_backup = !dry_run && !rules.is_empty() && !files.is_empty();
     if should_create_initial_backup {
         let config_state = crate::config::read_config_state_if_exists(&config_path)?;
         let needs_initial_backup = config_state
@@ -1322,7 +1331,8 @@ fn execute_run(
                 ));
             }
             let backup_start = Instant::now();
-            if let Err(error) = crate::backup::create_initial_backup_zip(&target_dir, &backup_path) {
+            if let Err(error) = crate::backup::create_initial_backup_zip(&target_dir, &backup_path)
+            {
                 logger.error(format!("{}: {error:#}", messages.errors.create_backup));
                 return Err(error);
             }
@@ -1349,7 +1359,7 @@ fn execute_run(
         }
     }
 
-    let total_files = csv_files.len();
+    let total_files = files.len();
     if !benchmark_mode {
         logger.log(format_message(
             &messages.runtime.start_replacing,
@@ -1359,23 +1369,48 @@ fn execute_run(
     logger.start_replace_progress(total_files);
     let replace_start = Instant::now();
 
-    for csv_file in csv_files {
+    let results: Vec<_> = files
+        .par_iter()
+        .map(|file| crate::formats::process_file(file, &replacement_engine, dry_run))
+        .collect();
+
+    for (file, result) in files.iter().zip(results) {
         stats.processed_files += 1;
         logger.update_replace_progress(
             stats.processed_files,
             stats.modified_files,
             stats.total_replacements,
-            &csv_file,
+            &file,
         );
 
-        match crate::formats::process_file(&csv_file, &rules, debug, dry_run, &mut logger) {
+        match result {
             Ok(Some(file_stats)) => {
                 stats.modified_files += 1;
                 stats.total_replacements += file_stats.total_replacements;
+                if debug {
+                    logger.log(format_message(
+                        if dry_run {
+                            &messages.runtime.file_will_modify
+                        } else {
+                            &messages.runtime.file_modified
+                        },
+                        &[file.display().to_string()],
+                    ));
+                    for (from, to, count) in file_stats.per_rule_replacements {
+                        logger.log(format!("  {:?} => {:?}: {}", from, to, count));
+                    }
+                }
             }
-            Ok(None) => {}
+            Ok(None) => {
+                if debug {
+                    logger.log(format_message(
+                        &messages.runtime.file_unchanged,
+                        &[file.display().to_string()],
+                    ));
+                }
+            }
             Err(error) => {
-                let message = format!("{}: {error:#}", csv_file.display());
+                let message = format!("{}: {error:#}", file.display());
                 stats.errors.push(message.clone());
                 logger.error(message);
             }
@@ -1396,8 +1431,8 @@ fn execute_run(
             &[stats.processed_files.to_string()],
         ));
         logger.log(format_message(
-            &messages.runtime.scanned_csvs,
-            &[stats.scanned_csvs.to_string()],
+            &messages.runtime.scanned_files,
+            &[stats.scanned_files.to_string()],
         ));
         logger.log(format_message(
             &messages.runtime.modified_files,
@@ -1464,7 +1499,7 @@ fn print_benchmark_report(report: &RunReport) {
     println!(
         "{BENCHMARK_LABEL} files: processed={} scanned={} modified={} replacements={}",
         report.stats.processed_files,
-        report.stats.scanned_csvs,
+        report.stats.scanned_files,
         report.stats.modified_files,
         report.stats.total_replacements
     );
@@ -1473,8 +1508,8 @@ fn print_benchmark_report(report: &RunReport) {
         format_duration(timings.load_rules)
     );
     println!(
-        "{BENCHMARK_LABEL} collect_csv_files: {}",
-        format_duration(timings.collect_csv_files)
+        "{BENCHMARK_LABEL} collect_files: {}",
+        format_duration(timings.collect_files)
     );
     match timings.initial_backup {
         Some(duration) => println!(
@@ -2241,12 +2276,16 @@ pub(crate) fn process_csv_file(
         }
     }
 
-    Ok(Some(FileStats { total_replacements }))
+    Ok(Some(FileStats {
+        total_replacements,
+        per_rule_replacements,
+    }))
 }
 
 #[derive(Debug)]
 pub(crate) struct FileStats {
     pub(crate) total_replacements: usize,
+    pub(crate) per_rule_replacements: Vec<(String, String, usize)>,
 }
 
 fn backup_path_for(path: &Path) -> PathBuf {
@@ -2325,8 +2364,8 @@ fn detect_encoding(bytes: &[u8]) -> DetectedEncoding {
 
 #[cfg(test)]
 mod tests {
-    use crate::{Cli, Command, ConfigCommand};
     use super::*;
+    use crate::{Cli, Command, ConfigCommand};
 
     fn temp_path(name: &str) -> PathBuf {
         let unique = format!(
@@ -2373,7 +2412,7 @@ mod tests {
     }
 
     #[test]
-    fn collect_csv_files_finds_nested_csv() {
+    fn collect_files_finds_nested_supported_text_files() {
         let base = temp_path("repx_test_collect");
         let nested = base.join("nested");
         fs::create_dir_all(&nested).unwrap();
@@ -2383,7 +2422,8 @@ mod tests {
 
         let mut logger = Logger::new();
         let files = collect_csv_files(&base, &mut logger).unwrap();
-        assert_eq!(files.len(), 2);
+        assert_eq!(files.len(), 3);
+        assert!(files.iter().any(|path| path.ends_with("c.txt")));
 
         let _ = fs::remove_dir_all(base);
     }

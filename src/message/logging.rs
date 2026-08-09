@@ -6,9 +6,9 @@ use std::time::Duration;
 use indicatif::{ProgressBar, ProgressStyle};
 use tracing::{error, info, warn};
 use tracing_appender::non_blocking::WorkerGuard;
-use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt, EnvFilter};
+use tracing_subscriber::{EnvFilter, layer::SubscriberExt, util::SubscriberInitExt};
 
-use crate::error::{io_err, msg, Result};
+use crate::error::{Result, io_err, msg};
 use crate::i18n::locale;
 use crate::util::format_message;
 
@@ -167,7 +167,7 @@ impl Logger {
     pub(crate) fn update_scan_progress(
         &mut self,
         visited_dirs: usize,
-        discovered_csvs: usize,
+        discovered_files: usize,
         path: &Path,
     ) {
         if self.silent {
@@ -180,7 +180,7 @@ impl Logger {
                 &messages.progress.scan_message,
                 &[
                     visited_dirs.to_string(),
-                    discovered_csvs.to_string(),
+                    discovered_files.to_string(),
                     path.display().to_string(),
                 ],
             ));
@@ -192,7 +192,7 @@ impl Logger {
         processed_files: usize,
         modified_files: usize,
         total_replacements: usize,
-        csv_file: &Path,
+        file: &Path,
     ) {
         if self.silent {
             return;
@@ -206,7 +206,7 @@ impl Logger {
                 &[
                     modified_files.to_string(),
                     total_replacements.to_string(),
-                    csv_file.display().to_string(),
+                    file.display().to_string(),
                 ],
             ));
         }

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::{io_err, msg, Result};
+use crate::error::{Result, io_err, msg};
 use crate::i18n::{locale, locale_file_path};
 use crate::util::format_message;
 
@@ -161,7 +161,9 @@ pub(crate) fn write_target_lang_at(
             "{}",
             format_message(
                 &locale().config.lang_not_found,
-                &[locale_file_path(executable_dir, &lang).display().to_string()]
+                &[locale_file_path(executable_dir, &lang)
+                    .display()
+                    .to_string()]
             )
         );
         return Ok(());

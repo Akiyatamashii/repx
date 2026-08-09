@@ -1,5 +1,5 @@
-use time::macros::format_description;
 use time::OffsetDateTime;
+use time::macros::format_description;
 
 pub(crate) fn format_message(template: &str, args: &[String]) -> String {
     let mut message = template.to_string();

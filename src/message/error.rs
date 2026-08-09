@@ -3,7 +3,7 @@ use std::io;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
-pub(crate) enum AppError {
+pub enum AppError {
     #[error("{message}")]
     Message { message: String },
 
@@ -22,7 +22,7 @@ pub(crate) enum AppError {
     },
 }
 
-pub(crate) type Result<T> = std::result::Result<T, AppError>;
+pub type Result<T> = std::result::Result<T, AppError>;
 
 pub(crate) fn msg(message: impl Into<String>) -> AppError {
     AppError::Message {

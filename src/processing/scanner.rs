@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use walkdir::WalkDir;
 
-use crate::error::{msg, Result};
+use crate::error::{Result, msg};
 use crate::i18n::locale;
 use crate::logging::Logger;
 use crate::util::format_message;
@@ -10,10 +10,10 @@ use crate::util::format_message;
 #[derive(Default)]
 struct ScanStats {
     visited_dirs: usize,
-    discovered_csvs: usize,
+    discovered_files: usize,
 }
 
-pub(crate) fn collect_csv_files(root: &Path, logger: &mut Logger) -> Result<Vec<PathBuf>> {
+pub(crate) fn collect_files(root: &Path, logger: &mut Logger) -> Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     let mut scan_stats = ScanStats::default();
     logger.start_scan_progress();
@@ -36,7 +36,7 @@ pub(crate) fn collect_csv_files(root: &Path, logger: &mut Logger) -> Result<Vec<
                 scan_stats.visited_dirs += 1;
                 logger.update_scan_progress(
                     scan_stats.visited_dirs,
-                    scan_stats.discovered_csvs,
+                    scan_stats.discovered_files,
                     path,
                 );
                 continue;
@@ -44,10 +44,10 @@ pub(crate) fn collect_csv_files(root: &Path, logger: &mut Logger) -> Result<Vec<
 
             if entry.file_type().is_file() && crate::formats::supports_path(path) {
                 files.push(path.to_path_buf());
-                scan_stats.discovered_csvs += 1;
+                scan_stats.discovered_files += 1;
                 logger.update_scan_progress(
                     scan_stats.visited_dirs,
-                    scan_stats.discovered_csvs,
+                    scan_stats.discovered_files,
                     path,
                 );
             }
@@ -63,7 +63,11 @@ pub(crate) fn collect_csv_files(root: &Path, logger: &mut Logger) -> Result<Vec<
     Ok(files)
 }
 
-pub fn benchmark_collect_csv_files(root: &Path) -> Vec<PathBuf> {
+pub fn benchmark_collect_files(root: &Path) -> Vec<PathBuf> {
     let mut logger = Logger::silent();
-    collect_csv_files(root, &mut logger).expect("benchmark fixture should contain valid csv files")
+    collect_files(root, &mut logger).expect("benchmark fixture should contain valid text files")
+}
+
+pub fn benchmark_collect_csv_files(root: &Path) -> Vec<PathBuf> {
+    benchmark_collect_files(root)
 }
