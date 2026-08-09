@@ -854,6 +854,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "quick-xml"
+version = "0.41.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "quote"
 version = "1.0.45"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -925,11 +934,14 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "repx"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "aho-corasick",
  "clap",
  "criterion",
  "indicatif",
+ "quick-xml",
+ "rayon",
  "serde",
  "thiserror",
  "time",

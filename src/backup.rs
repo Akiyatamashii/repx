@@ -2,12 +2,12 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use time::macros::format_description;
 use time::OffsetDateTime;
+use time::macros::format_description;
 use walkdir::WalkDir;
-use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+use zip::{CompressionMethod, ZipWriter, write::SimpleFileOptions};
 
-use crate::error::{io_err, msg, Result};
+use crate::error::{Result, io_err, msg};
 use crate::i18n::locale;
 use crate::util::{current_timestamp, format_message};
 

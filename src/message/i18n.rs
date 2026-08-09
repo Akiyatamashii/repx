@@ -4,9 +4,9 @@ use std::sync::{Arc, OnceLock, RwLock};
 
 use serde::{Deserialize, Serialize};
 
-use crate::config::{executable_dir, AppConfig};
+use crate::config::{AppConfig, executable_dir};
 use crate::encoding::read_utf8_text;
-use crate::error::{msg, Result};
+use crate::error::{Result, msg};
 
 static LOCALE: OnceLock<RwLock<Arc<Locale>>> = OnceLock::new();
 
@@ -70,12 +70,12 @@ pub(crate) struct RuntimeTexts {
     pub mode_normal: String,
     pub start_scanning: String,
     pub no_rules_warning: String,
-    pub scanned_csv_count: String,
+    pub scanned_file_count: String,
     pub start_initial_backup: String,
     pub initial_backup_done: String,
     pub start_replacing: String,
     pub processed_files: String,
-    pub scanned_csvs: String,
+    pub scanned_files: String,
     pub modified_files: String,
     pub total_replacements: String,
     pub errors_header: String,
@@ -106,7 +106,7 @@ pub(crate) struct ErrorTexts {
     pub open_log_file: String,
     pub init_tracing: String,
     pub read_replace: String,
-    pub scan_csv: String,
+    pub scan_files: String,
     pub unable_to_read_file: String,
     pub unable_to_write_file: String,
     pub invalid_utf8: String,
@@ -189,7 +189,7 @@ struct RuntimeTextsPatch {
     #[serde(default)]
     no_rules_warning: Option<String>,
     #[serde(default)]
-    scanned_csv_count: Option<String>,
+    scanned_file_count: Option<String>,
     #[serde(default)]
     start_initial_backup: Option<String>,
     #[serde(default)]
@@ -199,7 +199,7 @@ struct RuntimeTextsPatch {
     #[serde(default)]
     processed_files: Option<String>,
     #[serde(default)]
-    scanned_csvs: Option<String>,
+    scanned_files: Option<String>,
     #[serde(default)]
     modified_files: Option<String>,
     #[serde(default)]
@@ -253,7 +253,7 @@ struct ErrorTextsPatch {
     #[serde(default)]
     read_replace: Option<String>,
     #[serde(default)]
-    scan_csv: Option<String>,
+    scan_files: Option<String>,
     #[serde(default)]
     unable_to_read_file: Option<String>,
     #[serde(default)]
@@ -310,12 +310,12 @@ impl Locale {
     pub(crate) fn english() -> Self {
         Self {
             cli: CliTexts {
-                about: "CSV batch string replacement tool".to_string(),
+                about: "Batch string replacement tool for common text files".to_string(),
             },
             progress: ProgressTexts {
                 scan: "Scanning".to_string(),
                 prepare: "Preparing".to_string(),
-                scan_message: "Dirs {} | CSV {} | {}".to_string(),
+                scan_message: "Dirs {} | Files {} | {}".to_string(),
                 replace_message: "Modified {} | Replacements {} | {}".to_string(),
             },
             runtime: RuntimeTexts {
@@ -327,14 +327,14 @@ impl Locale {
                 execution_mode: "Execution mode: {}".to_string(),
                 mode_dry_run: "dry-run".to_string(),
                 mode_normal: "normal".to_string(),
-                start_scanning: "Starting CSV scan...".to_string(),
+                start_scanning: "Starting text file scan...".to_string(),
                 no_rules_warning: "Warning: replace.txt contains no usable replacement rules".to_string(),
-                scanned_csv_count: "Scanned CSV count: {}".to_string(),
+                scanned_file_count: "Scanned file count: {}".to_string(),
                 start_initial_backup: "Creating initial ZIP backup: {}".to_string(),
                 initial_backup_done: "Initial ZIP backup completed: {}".to_string(),
-                start_replacing: "Replacing CSV files: {} files".to_string(),
+                start_replacing: "Replacing text files: {} files".to_string(),
                 processed_files: "Processed files: {}".to_string(),
-                scanned_csvs: "Scanned CSV files: {}".to_string(),
+                scanned_files: "Scanned files: {}".to_string(),
                 modified_files: "Modified files: {}".to_string(),
                 total_replacements: "Total replacements: {}".to_string(),
                 errors_header: "Errors".to_string(),
@@ -361,7 +361,7 @@ impl Locale {
                 open_log_file: "Unable to open log file {}".to_string(),
                 init_tracing: "Unable to initialize tracing".to_string(),
                 read_replace: "Failed to read replace.txt".to_string(),
-                scan_csv: "Failed to scan CSV files".to_string(),
+                scan_files: "Failed to scan text files".to_string(),
                 unable_to_read_file: "Unable to read {}".to_string(),
                 unable_to_write_file: "Unable to write {}".to_string(),
                 invalid_utf8: "File is not valid UTF-8: {}".to_string(),
@@ -442,8 +442,8 @@ impl Locale {
             if let Some(value) = runtime.no_rules_warning {
                 self.runtime.no_rules_warning = value;
             }
-            if let Some(value) = runtime.scanned_csv_count {
-                self.runtime.scanned_csv_count = value;
+            if let Some(value) = runtime.scanned_file_count {
+                self.runtime.scanned_file_count = value;
             }
             if let Some(value) = runtime.start_initial_backup {
                 self.runtime.start_initial_backup = value;
@@ -457,8 +457,8 @@ impl Locale {
             if let Some(value) = runtime.processed_files {
                 self.runtime.processed_files = value;
             }
-            if let Some(value) = runtime.scanned_csvs {
-                self.runtime.scanned_csvs = value;
+            if let Some(value) = runtime.scanned_files {
+                self.runtime.scanned_files = value;
             }
             if let Some(value) = runtime.modified_files {
                 self.runtime.modified_files = value;
@@ -530,8 +530,8 @@ impl Locale {
             if let Some(value) = errors.read_replace {
                 self.errors.read_replace = value;
             }
-            if let Some(value) = errors.scan_csv {
-                self.errors.scan_csv = value;
+            if let Some(value) = errors.scan_files {
+                self.errors.scan_files = value;
             }
             if let Some(value) = errors.unable_to_read_file {
                 self.errors.unable_to_read_file = value;

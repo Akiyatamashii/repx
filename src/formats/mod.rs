@@ -2,24 +2,22 @@ use std::path::Path;
 
 use crate::app::FileStats;
 use crate::error::Result;
-use crate::logging::Logger;
-use crate::rules::ReplaceRule;
+use crate::rules::ReplacementEngine;
 
-pub mod csv;
+mod ooxml;
+mod text;
 
 pub(crate) trait FormatProcessor: Sync {
     fn matches(&self, path: &Path) -> bool;
     fn process(
         &self,
         path: &Path,
-        rules: &[ReplaceRule],
-        debug: bool,
+        engine: &ReplacementEngine,
         dry_run: bool,
-        logger: &mut Logger,
     ) -> Result<Option<FileStats>>;
 }
 
-static PROCESSORS: [&'static dyn FormatProcessor; 1] = [&csv::CSV];
+static PROCESSORS: [&'static dyn FormatProcessor; 2] = [&text::TEXT, &ooxml::OOXML];
 
 pub(crate) fn registry() -> &'static [&'static dyn FormatProcessor] {
     &PROCESSORS
@@ -31,14 +29,12 @@ pub(crate) fn supports_path(path: &Path) -> bool {
 
 pub(crate) fn process_file(
     path: &Path,
-    rules: &[ReplaceRule],
-    debug: bool,
+    engine: &ReplacementEngine,
     dry_run: bool,
-    logger: &mut Logger,
 ) -> Result<Option<FileStats>> {
     for processor in registry() {
         if processor.matches(path) {
-            return processor.process(path, rules, debug, dry_run, logger);
+            return processor.process(path, engine, dry_run);
         }
     }
 

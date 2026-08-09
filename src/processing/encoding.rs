@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-use crate::error::{io_err, msg, utf8_err, Result};
+use crate::error::{Result, io_err, msg, utf8_err};
 use crate::i18n::locale;
 use crate::util::format_message;
 
